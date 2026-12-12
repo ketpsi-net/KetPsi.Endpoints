@@ -47,6 +47,8 @@ public static class ExtendedMappings
         app.MapGet<OptionalRouteHandler>("/optional-route/{id?}");
         app.MapGet<CatchAllHandler>("/files/{*path}");
         app.MapGet<RouteBoolHandler>("/flags/{flag}/{code}");
+        app.MapGet<ConstantNamesHandler>("/const-names/{wallet-id}");
+        app.MapPost<ConstantNamesFormHandler>("/const-names/form").DisableAntiforgery();
         app.MapGet<SpecialsHandler>("/specials");
         app.MapPost<StreamHandler>("/stream").DisableAntiforgery();
         app.MapPost<PipeReaderHandler>("/pipe");

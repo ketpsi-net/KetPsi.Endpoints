@@ -112,6 +112,31 @@ public class RequiredHandler : IEndpoint
         => Task.FromResult(Results.Ok(new { id, page, query, count, format, size }));
 }
 
+/// <summary>Binding names declared as constants in another class (regression for the 1.4.2 report).</summary>
+public static class ExternalBindingNames
+{
+    public const string WalletIdRoute = "wallet-id";
+    public const string InvoiceKeyQuery = "invoice-key";
+    public const string SourceHeader = "X-Invoice-Source";
+    public const string NoteForm = "invoice-note";
+}
+
+public class ConstantNamesHandler : IEndpoint
+{
+    public Task<IResult> ExecuteAsync(
+        [FromRoute(Name = ExternalBindingNames.WalletIdRoute)] string walletId,
+        [FromQuery(Name = ExternalBindingNames.InvoiceKeyQuery)] string invoiceKey,
+        [FromHeader(Name = ExternalBindingNames.SourceHeader)] string? source,
+        CancellationToken ct)
+        => Task.FromResult(Results.Ok(new { walletId, invoiceKey, source }));
+}
+
+public class ConstantNamesFormHandler : IEndpoint
+{
+    public Task<IResult> ExecuteAsync([FromForm(Name = ExternalBindingNames.NoteForm)] string note)
+        => Task.FromResult(Results.Ok(new { note }));
+}
+
 public class OptionalRouteHandler : IEndpoint
 {
     public Task<IResult> ExecuteAsync(int? id) => Task.FromResult(Results.Ok(new { id }));

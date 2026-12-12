@@ -176,6 +176,76 @@ public class EndpointGeneratorTests
         code.Should().Contain("\"Use \\\"v2\\\" \\\\ now\\n\"");
     }
 
+    // Regression (reported against 1.4.2): a binding attribute's Name on an ExecuteAsync parameter, given as a
+    // const from another class, must be carried into the generated endpoint; the parameter name must never be
+    // used as the key instead (that silently bound null).
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Binding_Attribute_Names_From_External_Constants_Are_Emitted(bool rd)
+    {
+        var run = Run(rd, Usings + """
+            namespace App.Contracts
+            {
+                public static class WalletRoutes
+                {
+                    public const string InvoiceKeyQuery = "invoice-key";
+                    public const string WalletIdRoute = "wallet-id";
+                    public const string SourceHeader = "X-Invoice-Source";
+                    public const string NoteForm = "invoice-note";
+                }
+            }
+            namespace App
+            {
+                using App.Contracts;
+                public class TopUp : IEndpoint
+                {
+                    public Task<IResult> ExecuteAsync(
+                        [FromRoute(Name = WalletRoutes.WalletIdRoute)] string walletId,
+                        [FromQuery(Name = WalletRoutes.InvoiceKeyQuery)] string invoiceKey,
+                        [FromHeader(Name = WalletRoutes.SourceHeader)] string? source,
+                        CancellationToken ct)
+                        => Task.FromResult(Results.Ok());
+                }
+                public class TopUpForm : IEndpoint
+                {
+                    public Task<IResult> ExecuteAsync([FromForm(Name = WalletRoutes.NoteForm)] string note)
+                        => Task.FromResult(Results.Ok());
+                }
+                public static class Mappings
+                {
+                    public static void MapAll(this WebApplication app)
+                    {
+                        app.MapGet<TopUp>("/wallets/{wallet-id}/top-up");
+                        app.MapPost<TopUpForm>("/wallets/top-up/form").DisableAntiforgery();
+                    }
+                }
+            }
+            """);
+
+        run.ShouldCompile();
+        var code = run.Generated("MappingsHttpEndpoints");
+        // Both modes: the (ApiExplorer / Minimal API) parameter signature carries the attribute with its Name.
+        code.Should().Contain("FromRouteAttribute(Name = \"wallet-id\")")
+            .And.Contain("FromQueryAttribute(Name = \"invoice-key\")")
+            .And.Contain("FromHeaderAttribute(Name = \"X-Invoice-Source\")")
+            .And.Contain("FromFormAttribute(Name = \"invoice-note\")");
+
+        if (rd)
+        {
+            // The request delegate looks values up by the attribute's Name, never by the parameter name
+            // (parameter names only appear in the 400 message, as in Minimal APIs).
+            code.Should().Contain("GetRouteValue(__kp_ctx, \"wallet-id\")")
+                .And.Contain("Query[\"invoice-key\"]")
+                .And.Contain("Headers[\"X-Invoice-Source\"]")
+                .And.Contain("GetFormValue(__kp_form, \"invoice-note\")");
+            code.Should().NotContain("GetRouteValue(__kp_ctx, \"walletId\")")
+                .And.NotContain("Query[\"invoiceKey\"]")
+                .And.NotContain("Headers[\"source\"]")
+                .And.NotContain("GetFormValue(__kp_form, \"note\")");
+        }
+    }
+
     // ------------------------------------------------------------------ return shapes (finding 5)
 
     [Theory]

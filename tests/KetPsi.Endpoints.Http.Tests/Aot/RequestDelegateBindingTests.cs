@@ -98,6 +98,38 @@ public class RequestDelegateBindingTests : IClassFixture<WebApplicationFactory<P
         body.GetProperty("size").GetInt32().Should().Be(10);
     }
 
+    // Regression (reported against 1.4.2): names given as consts from another class must be the binding keys.
+    [Fact]
+    public async Task Attribute_Names_From_External_Constants_Bind()
+    {
+        var request = new HttpRequestMessage(HttpMethod.Get, "/const-names/w-1?invoice-key=inv-42&invoiceKey=wrong");
+        request.Headers.Add("X-Invoice-Source", "portal");
+        var response = await _client.SendAsync(request);
+        response.StatusCode.Should().Be(HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
+        var body = await response.Content.ReadFromJsonAsync<JsonElement>();
+        body.GetProperty("walletId").GetString().Should().Be("w-1", "[FromRoute(Name = const)] is honored");
+        body.GetProperty("invoiceKey").GetString().Should().Be("inv-42", "[FromQuery(Name = const)] is honored, not the parameter name");
+        body.GetProperty("source").GetString().Should().Be("portal", "[FromHeader(Name = const)] is honored");
+    }
+
+    [Fact]
+    public async Task Attribute_Name_From_External_Constant_Is_Required()
+    {
+        // Only the parameter name is sent: the renamed required query value is missing, so 400 (never a silent null).
+        var response = await _client.GetAsync("/const-names/w-1?invoiceKey=inv-42");
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+    }
+
+    [Fact]
+    public async Task Form_Attribute_Name_From_External_Constant_Binds()
+    {
+        using var content = new FormUrlEncodedContent([new("invoice-note", "paid")]);
+        var response = await _client.PostAsync("/const-names/form", content);
+        response.StatusCode.Should().Be(HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
+        var body = await response.Content.ReadFromJsonAsync<JsonElement>();
+        body.GetProperty("note").GetString().Should().Be("paid", "[FromForm(Name = const)] is honored");
+    }
+
     [Theory]
     [InlineData("/required/5?q=search", "7")]          // missing required int
     [InlineData("/required/5?page=2", "7")]            // missing required string (renamed)
